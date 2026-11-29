@@ -1,46 +1,182 @@
-name: build-android
-on: workflow_dispatch
-
+name: Build Template APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Get llama.cpp
-        run: git clone --depth 1 https://github.com/ggml-org/llama.cpp
-
-      - name: Install newer cmake
-        run: pip install cmake
-
-      - name: Build for arm64
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Create project files
         run: |
-          NDK=$ANDROID_NDK_LATEST_HOME
-          cmake -S llama.cpp/examples/llama.android/lib/src/main/cpp -B build \
-            -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-28 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_SHARED_LIBS=ON \
-            -DLLAMA_BUILD_COMMON=ON \
-            -DLLAMA_BUILD_TESTS=OFF \
-            -DLLAMA_BUILD_EXAMPLES=OFF \
-            -DLLAMA_BUILD_SERVER=OFF \
-            -DLLAMA_OPENSSL=OFF \
-            -DLLAMA_CURL=OFF \
-            -DGGML_NATIVE=OFF \
-            -DGGML_BACKEND_DL=ON \
-            -DGGML_CPU_ALL_VARIANTS=ON \
-            -DGGML_LLAMAFILE=OFF
-          cmake --build build -j4
+          cat > settings.gradle <<'EOF_0'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "WebTemplate"
+          include ':app'
+          EOF_0
+          cat > build.gradle <<'EOF_1'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF_1
+          cat > gradle.properties <<'EOF_2'
+          org.gradle.jvmargs=-Xmx2g
+          android.useAndroidX=false
+          EOF_2
+          mkdir -p app
+          cat > app/build.gradle <<'EOF_3'
+          plugins {
+              id 'com.android.application'
+          }
 
-      - name: Collect files
-        run: |
-          mkdir -p out/jniLibs/arm64-v8a out/kotlin
-          find build -name "*.so" -exec cp {} out/jniLibs/arm64-v8a/ \;
-          find $ANDROID_NDK_LATEST_HOME -name libomp.so -path "*aarch64*" | head -1 | xargs -I{} cp {} out/jniLibs/arm64-v8a/
-          cp -r llama.cpp/examples/llama.android/lib/src/main/java/* out/kotlin/
-          ls -la out/jniLibs/arm64-v8a
+          android {
+              namespace 'com.aimaster.webtemplate'
+              compileSdk 34
 
+              defaultConfig {
+                  // লম্বা placeholder: AI Master পরে APK-র ভেতরে এটি বদলে আসল package বসাবে
+                  applicationId 'com.aimaster.webapp.zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF_3
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'EOF_4'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+
+              <!-- android:label একটি লম্বা literal placeholder: AI Master এটি অ্যাপের নাম দিয়ে বদলায় -->
+              <application
+                  android:allowBackup="false"
+                  android:label="WEBAPPLABELPLACEHOLDERXXXXXXXXXXXXXXXXXXXXXXXX"
+                  android:supportsRtl="true">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+              </application>
+
+          </manifest>
+          EOF_4
+          mkdir -p app/src/main/java/com/aimaster/webtemplate
+          cat > app/src/main/java/com/aimaster/webtemplate/MainActivity.java <<'EOF_5'
+          package com.aimaster.webtemplate;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.ViewGroup;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          /** assets/www/index.html দেখায়। AI Master এই ফোল্ডারের ফাইল বদলে নতুন অ্যাপ বানায়। */
+          public class MainActivity extends Activity {
+
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  web = new WebView(this);
+                  web.setLayoutParams(new ViewGroup.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+
+                  web.setWebViewClient(new WebViewClient());
+                  web.setWebChromeClient(new WebChromeClient());
+                  setContentView(web);
+
+                  if (savedInstanceState != null) {
+                      web.restoreState(savedInstanceState);
+                  } else {
+                      web.loadUrl("file:///android_asset/www/index.html");
+                  }
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle outState) {
+                  super.onSaveInstanceState(outState);
+                  web.saveState(outState);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web.canGoBack()) {
+                      web.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (web != null) web.destroy();
+                  super.onDestroy();
+              }
+          }
+          EOF_5
+          mkdir -p app/src/main/assets/www
+          cat > app/src/main/assets/www/index.html <<'EOF_6'
+          <!DOCTYPE html>
+          <html><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Template</title></head>
+          <body><h1>Template</h1></body></html>
+          EOF_6
+      - name: Build release APK
+        run: gradle assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: llama-android
-          path: out
+          name: template-apk
+          path: app/build/outputs/apk/release/*.apk
